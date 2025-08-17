@@ -37,6 +37,7 @@ public class PartialReadInputStream extends DelegatingSeekableInputStream {
 
   private int readInternalPartial(byte[] b, int off, int len) throws IOException {
     long currentPos = getPos();
+    System.out.printf("readInternalPartial, currentPos: %d, b.len: %d, off: %d, len: %d\n", currentPos, b.length, off, len);
 
     if (!faultInjected && currentPos >= faultTriggerPosition) {
       // Inject the fault: perform a single-byte read to simulate a partial read.
@@ -46,8 +47,18 @@ public class PartialReadInputStream extends DelegatingSeekableInputStream {
         return -1;
       }
       b[off] = (byte) byteRead;
+      System.out.printf("readInternalPartial, partial read 1 byte\n");
       return 1; // Return 1 to signify a partial read.
     }
+
+    // If the current read request would cross the fault boundary,
+    // truncate the read to stop exactly at the fault position.
+    if (!faultInjected && (currentPos + len) > faultTriggerPosition) {
+      int truncatedLen = (int) (faultTriggerPosition - currentPos);
+      System.out.printf("readInternalPartial, partial read, off: %d, len: %d\n", off, len);
+      return super.read(b, off, truncatedLen);
+    }
+
     return super.read(b, off, len);
   }
 
@@ -58,6 +69,7 @@ public class PartialReadInputStream extends DelegatingSeekableInputStream {
     // simulate a premature end-of-file.
     if (currentPos >= faultTriggerPosition) {
       faultInjected = true;
+      System.out.println("Returning -1 to simulate EOF at pos: "+currentPos);
       return -1; // Simulate EOF
     }
 
